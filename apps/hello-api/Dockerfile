@@ -46,6 +46,11 @@ FROM ${PYTHON_IMAGE} AS runtime
 # Fixed numeric UID: Kubernetes `runAsNonRoot` can only verify numeric users.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 
+RUN apt-get update \
+    && apt-get install --only-upgrade -y libzstd1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip
+
 WORKDIR /app
 # Owned by root, readable by everyone: the app user can run the code but not modify it.
 COPY --from=builder /app/.venv /app/.venv

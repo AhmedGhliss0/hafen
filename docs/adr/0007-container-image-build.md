@@ -65,3 +65,23 @@ every build context. Reason: buildx bake (used by Compose v5) refuses to read
 files outside the project without `--allow=fs.read=…`. The decision itself
 (optional build secret) is unchanged. Symptom when the file is outside the
 project: "failed to execute bake: exit status 1".
+
+## Update 2026-12-02: runtime hardening after the first Trivy run
+
+The first CI run (ADR-0009) failed the Trivy gate with 6 fixable HIGH CVEs:
+
+- 5 in **pip's vendored libraries** (`urllib3`, `msgpack`, `setuptools`), not
+  in our `uv.lock`. The app never runs pip; `.venv` is built by uv in the
+  builder stage. **Decision:** uninstall pip in the runtime stage. Rejected:
+  `.trivyignore` (vulnerable code stays, list keeps growing) and upgrading pip
+  (newer pip can vendor the same old libraries).
+- 1 in the Debian package **`libzstd1`**, fixed in `1.5.7+dfsg-1+deb13u1`
+  but not yet in the official `python:3.14.10-slim-trixie` image (the newest
+  tag has our pinned digest). **Decision:** upgrade only that package in the
+  runtime stage. Rejected: a time-boxed ignore (ships a known HIGH) and
+  `apt-get upgrade` of everything (unpredictable, hides why).
+
+Trade-off: the image now depends on Debian's mirror on build day, not only on
+the digest. Remove the `libzstd1` upgrade as soon as the base digest is bumped
+to an image that already contains the fix. apt needs no corporate CA: Debian
+sources use `http://` and packages are verified by GPG signature.
