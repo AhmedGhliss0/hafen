@@ -1,5 +1,5 @@
 # Defaults for every service. Per-app files override only what differs
-# (e.g. deploy/kind/hello-api-values.yaml). Defaults are secure and boring.
+# (e.g. envs/dev/hello-api/values.yaml in the hafen-gitops repo). Defaults are secure and boring.
 
 image:
   repository: ""            # required, e.g. ghcr.io/<owner>/<app>

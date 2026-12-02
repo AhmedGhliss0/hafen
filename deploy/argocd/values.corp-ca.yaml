@@ -1,0 +1,20 @@
+# Overlay for machines behind a TLS-inspecting proxy (ADR-0014; same idea as
+# deploy/kind/cluster.corp-ca.yaml). The repo-server downloads Helm charts
+# (traefik.github.io, github.io, ghcr.io...), which the proxy re-signs.
+# Needs the Secret `corp-ca` in namespace argocd, created from the git-ignored
+# bundle (never committed):
+#   kubectl create secret generic corp-ca -n argocd --from-file=corp-ca.pem=.local/corp-ca.pem
+repoServer:
+  env:
+    # Go (Argo CD, Helm) and git/OpenSSL read this file instead of the image's CA store.
+    # The bundle also contains the public roots (verified: github.com passes).
+    - name: SSL_CERT_FILE
+      value: /etc/corp-ca/corp-ca.pem
+  volumes:
+    - name: corp-ca
+      secret:
+        secretName: corp-ca
+  volumeMounts:
+    - name: corp-ca
+      mountPath: /etc/corp-ca
+      readOnly: true

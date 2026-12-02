@@ -1,0 +1,31 @@
+# Argo CD bootstrap (ADR-0014). Chart argo-cd 10.20.4 = Argo CD v3.6.4.
+# Installed once with helm (Argo CD can't install itself before it exists);
+# everything else in the cluster is then managed by Argo CD from hafen-gitops.
+#   helm install argocd argo-cd --repo https://argoproj.github.io/argo-helm --version 10.20.4 \
+#     -n argocd --create-namespace -f deploy/argocd/values.yaml [-f deploy/argocd/values.corp-ca.yaml]
+
+global:
+  domain: argocd.localhost
+
+configs:
+  params:
+    # Serve plain HTTP: Traefik in front, localhost only. In production TLS is
+    # terminated at the ingress or Argo CD serves its own certificate.
+    server.insecure: true
+  cm:
+    # How often Argo CD polls git (no webhook on a laptop). Default 120s.
+    timeout.reconciliation: 60s
+
+server:
+  ingress:
+    enabled: true
+    ingressClassName: traefik
+    hostname: argocd.localhost     # http://argocd.localhost
+
+# No SSO locally: log in as `admin`. In production: SSO via Dex/OIDC, admin disabled.
+dex:
+  enabled: false
+
+# No Slack/e-mail notifications locally.
+notifications:
+  enabled: false
