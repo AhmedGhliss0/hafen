@@ -1,0 +1,15 @@
+# Only for machines behind a TLS-inspecting proxy (ADR-0007).
+# Copy to compose.override.yaml (git-ignored); docker compose merges it automatically.
+# The CA bundle lives in .local/ (git-ignored, outside every build context) and is passed
+# as a BuildKit secret: visible only during the RUN step that mounts it, never stored in a layer.
+# It must be inside the project folder: buildx bake refuses to read files outside it
+# without an explicit --allow (symptom: "failed to execute bake: exit status 1").
+services:
+  hello-api:
+    build:
+      secrets:
+        - corp_ca
+
+secrets:
+  corp_ca:
+    file: ./.local/corp-ca.pem

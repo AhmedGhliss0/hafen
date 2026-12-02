@@ -1,0 +1,15 @@
+# What `docker build` must NOT send to the builder (the build context).
+# The local venv is Windows-specific and huge; the image builds its own.
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets and local config never enter an image.
+.env
+.env.*
+
+# Not needed to run the app; keeps the runtime image small.
+tests/

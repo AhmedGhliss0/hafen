@@ -1,0 +1,40 @@
+# Hafen local stack (ADR-0008). From the repo root:
+#   copy .env.example .env   (set POSTGRES_PASSWORD)
+#   docker compose up --build
+# Behind the corporate proxy, also copy compose.override.example.yaml to compose.override.yaml.
+name: hafen
+
+services:
+  postgres:
+    image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    environment:
+      POSTGRES_USER: hafen
+      POSTGRES_DB: hafen
+      # Read from .env (git-ignored). `:?` stops compose with this message if it is missing.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env, see .env.example}
+    ports:
+      - "5436:5432" # host 5432-5435 are used by another stack on this laptop
+    volumes:
+      # Postgres 18 images keep data under /var/lib/postgresql/<major>/; mount the parent.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hafen -d hafen"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  hello-api:
+    build:
+      context: apps/hello-api
+    image: hafen/hello-api:local
+    environment:
+      # Inside the compose network, Postgres is reached by service name on its container port.
+      DATABASE_URL: postgresql://hafen:${POSTGRES_PASSWORD}@postgres:5432/hafen
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
