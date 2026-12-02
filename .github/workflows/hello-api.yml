@@ -1,0 +1,111 @@
+# CI for apps/hello-api (ADR-0009): quality gate → build → scan → push (main only).
+name: hello-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/hello-api/**"
+      - ".github/workflows/hello-api.yml"
+  pull_request:
+    paths:
+      - "apps/hello-api/**"
+      - ".github/workflows/hello-api.yml"
+
+# Deny everything by default; each job asks for what it needs.
+permissions: {}
+
+# A new push to the same branch/PR cancels the run that is now outdated.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: apps/hello-api
+    steps:
+      # Quality gate, fastest check first (ADR-0009).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs uv (same version as the Dockerfile); uv then installs Python 3.14
+      # from .python-version. The cache keeps downloaded packages between runs.
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.10"
+          enable-cache: true
+
+      # --locked: fail if uv.lock is out of date with pyproject.toml.
+      # No --system-certs: GitHub runners are not behind the corporate proxy.
+      - name: Install dependencies (locked, with dev tools)
+        run: uv sync --locked
+
+      - name: Lint (ruff)
+        run: uv run ruff check .
+
+      - name: Format check (ruff)
+        run: uv run ruff format --check .
+
+      - name: Type check (mypy)
+        run: uv run mypy .
+
+      - name: Tests (pytest)
+        run: uv run pytest
+
+  image:
+    needs: quality
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write          # used only by the push steps (main)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # GHCR image names must be lowercase; the GitHub owner name may not be.
+      - name: Compute image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hello-api" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Build ONCE into the runner's local Docker (load), don't push yet.
+      # The corp_ca secret is absent here; the Dockerfile skips it (ADR-0007).
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/hello-api
+          load: true
+          push: false
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Scan the exact image we will push. Saved to a tar and mounted read-only,
+      # so Trivy needs no access to the Docker socket.
+      - name: Trivy scan (fail on fixable CRITICAL/HIGH)
+        run: |
+          docker save -o image.tar "$IMAGE:$GITHUB_SHA"
+          docker run --rm -v "$PWD/image.tar:/image.tar:ro" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --severity CRITICAL,HIGH --ignore-unfixed \
+            --exit-code 1 --no-progress
+
+      - name: Log in to GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Push the bytes that were scanned. Tag = full commit SHA, never `latest`.
+      - name: Push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker push "$IMAGE:$GITHUB_SHA"

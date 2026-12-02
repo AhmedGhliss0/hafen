@@ -1,0 +1,11 @@
+# Keeps the SHA-pinned `uses:` lines in .github/workflows/ up to date (ADR-0009).
+# Dependabot rewrites both the SHA and the `# vX.Y.Z` comment in its PRs.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:            # one PR per week for all actions, not one per action
+        patterns: ["*"]
