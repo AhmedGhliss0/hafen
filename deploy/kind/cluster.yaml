@@ -1,0 +1,25 @@
+# kind cluster for Hafen (ADR-0011): 1 control-plane + 2 workers.
+# Create (from the repo root):  kind create cluster --config deploy/kind/cluster.yaml
+# Behind a TLS-inspecting proxy, use cluster.corp-ca.yaml instead (same nodes + CA mount).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: hafen
+nodes:
+  - role: control-plane
+    # Default node image of kind v0.33.0, pinned by digest (tag for humans, digest for reproducibility).
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+    # Browser -> localhost:80/443 -> this node container's 30080/30443 -> Traefik NodePort Service.
+    # 127.0.0.1 only: not reachable from other machines on the network.
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 80
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 30443
+        hostPort: 443
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+  - role: worker
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
+  - role: worker
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5

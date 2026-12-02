@@ -1,0 +1,86 @@
+# Postgres for hello-api (ADR-0013). Same image as compose.yaml.
+# The password is NOT here: it comes from the Secret `postgres-auth`, created
+# from the command line (kubectl create secret), until Sealed Secrets (item 6).
+---
+# Headless Service (clusterIP: None): gives the pod a stable DNS name,
+# `postgres.hafen.svc.cluster.local` (or just `postgres` inside the namespace).
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: hafen
+  labels: {app.kubernetes.io/name: postgres}
+spec:
+  clusterIP: None
+  selector: {app.kubernetes.io/name: postgres}
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+# StatefulSet (not Deployment): stable pod name (postgres-0) and its OWN disk
+# that survives pod restarts and rescheduling.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: hafen
+  labels: {app.kubernetes.io/name: postgres}
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: {app.kubernetes.io/name: postgres}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: postgres}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999          # the `postgres` user in the official image
+        runAsGroup: 999
+        fsGroup: 999            # volume files owned by this group
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: hafen
+            - name: POSTGRES_DB
+              value: hafen
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: postgres-auth, key: password}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            exec:
+              command: [pg_isready, -U, hafen, -d, hafen]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql   # Postgres 18 image layout (same as compose)
+            - name: run
+              mountPath: /var/run/postgresql   # socket dir; must be writable as uid 999
+      volumes:
+        - name: run
+          emptyDir: {}
+  # One PersistentVolumeClaim per pod (data-postgres-0). On kind it is a folder
+  # inside a node container (StorageClass `standard`, local-path).
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 1Gi

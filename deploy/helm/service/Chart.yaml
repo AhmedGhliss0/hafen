@@ -1,0 +1,7 @@
+apiVersion: v2
+name: service
+description: Reusable chart for a stateless HTTP service on Hafen (Deployment, Service, optional Ingress).
+type: application
+# Chart version: bump when the templates change (SemVer). The app version is the
+# image tag, set per release in values (image.tag = git SHA), so appVersion is unused.
+version: 0.1.0

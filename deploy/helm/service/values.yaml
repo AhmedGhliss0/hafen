@@ -1,0 +1,71 @@
+# Defaults for every service. Per-app files override only what differs
+# (e.g. deploy/kind/hello-api-values.yaml). Defaults are secure and boring.
+
+image:
+  repository: ""            # required, e.g. ghcr.io/<owner>/<app>
+  tag: ""                   # required: the full git SHA built by CI (never "latest")
+  pullPolicy: IfNotPresent
+
+replicaCount: 2
+
+# Zero-downtime rollout: start 1 extra pod, wait until it is Ready, then stop an old one.
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 25%
+    maxUnavailable: 0
+
+containerPort: 8000
+
+# Standard Kubernetes env entries (value or valueFrom). No secrets as plain values.
+env: []
+
+# Pod-level and container-level hardening; passes the `restricted` Pod Security Standard.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# Full Kubernetes probe objects; set one to null to disable it.
+# Liveness never checks dependencies; readiness may (it only removes the pod from traffic).
+probes:
+  startup:
+    httpGet: {path: /healthz, port: http}
+    periodSeconds: 2
+    failureThreshold: 15
+  liveness:
+    httpGet: {path: /healthz, port: http}
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  readiness:
+    httpGet: {path: /readyz, port: http}
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 2
+
+# Requests = reserved by the scheduler. Memory limit = OOMKilled above it.
+# No CPU limit on purpose: it causes throttling; requests already give a fair share.
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    memory: 256Mi
+
+service:
+  port: 80
+
+ingress:
+  enabled: false
+  className: traefik
+  host: ""                  # required when enabled, e.g. hello.localhost
+  path: /
