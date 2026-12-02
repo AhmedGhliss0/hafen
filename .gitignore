@@ -1,0 +1,53 @@
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# --- Claude Code: per-user local settings (shared settings.json IS committed) ---
+.claude/settings.local.json
+# Personal working rules and goals for Claude: kept private.
+CLAUDE.md
+
+# --- Python (uv) ---
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+# uv.lock is NOT ignored: commit it for reproducible installs.
+
+# --- Terraform ---
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+*.tfplan
+# .terraform.lock.hcl is NOT ignored: commit it (pins provider versions).
+
+# --- Secrets & local config ---
+.env*
+# .env.example is committed: documents variable names, no values.
+!.env.example 
+*.tfvars
+*.tfvars.json
+
+# --- Docker Compose: per-machine overrides (e.g. corporate CA secret) ---
+compose.override.yaml
+# Machine-local files that tools need inside the project (e.g. the CA bundle, ADR-0007).
+.local/
+# Never commit certificate bundles (they can identify an employer's network).
+*.pem
+*.crt
+
+# --- Personal learning docs stay local; only ADRs are published ---
+# `docs/*` ignores everything inside docs/, then `!docs/adr/` re-includes that folder.
+# (This works because docs/ itself is not ignored, only its contents.)
+docs/*
+!docs/adr/
