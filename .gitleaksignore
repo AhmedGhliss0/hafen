@@ -1,0 +1,6 @@
+# Reviewed gitleaks false positives. One fingerprint = one finding in one commit
+# (commit:file:rule:line), so nothing else is ever hidden. Add a reason for each.
+
+# 2026-12-02 generic-api-key: "hello-api:<40-hex git SHA>" in an image reference.
+# The "secret" is a public commit ID (the image tag), not a credential.
+307ed14d4801c56d7624d4456fd12fbfe7dafaec:deploy/k8s/hello-api.yaml:generic-api-key:43
