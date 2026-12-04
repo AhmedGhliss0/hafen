@@ -69,3 +69,26 @@ Status to Accepted._
 - gitleaks is outside the path filter on purpose: a secret can land in any
   file, not only in the app.
 - Revisit the layout when a second app is added (reusable workflow).
+
+## Update 2026-12-03: gitleaks ignore file comes from the base branch on PRs
+
+An external report showed that a PR could add its own secret's fingerprint to
+`.gitleaksignore` and pass the scan, because gitleaks read the ignore file from
+the PR's checkout (`-w /repo`). On `pull_request`, the workflow now overwrites
+`.gitleaksignore` with the base branch's copy before scanning (empty if the
+base has none). Options considered: base-branch ignore file (chosen), fail any
+PR that touches the file, CODEOWNERS + branch ruleset.
+
+Reason (mine): a PR must not approve its own exceptions; the allow-list has to
+come from the trusted branch, and this closes the hole automatically.
+
+Consequences:
+- A real new false positive is allow-listed by a separate PR to `main` first,
+  then the original PR is re-run. That extra step is the review.
+- Limit: on `pull_request`, GitHub runs the workflow file from the PR itself,
+  so a PR that edits `secrets.yml` can still remove this step. That change is
+  visible in the diff; CODEOWNERS + a branch ruleset on `.github/` and
+  `.gitleaksignore` is the follow-up that enforces review of it.
+- The report's second claim (the existing entry is stale) was checked and is
+  wrong: fingerprints are per commit and we scan full history, so the entry
+  still matches commit `307ed14`.
