@@ -85,3 +85,21 @@ Trade-off: the image now depends on Debian's mirror on build day, not only on
 the digest. Remove the `libzstd1` upgrade as soon as the base digest is bumped
 to an image that already contains the fix. apt needs no corporate CA: Debian
 sources use `http://` and packages are verified by GPG signature.
+
+## Update 2026-12-04: `apt-get upgrade` replaces the targeted upgrade
+
+Two days later, CI failed again on two new **OpenSSL** CVEs (`libssl3t64`,
+`openssl`, `openssl-provider-legacy` 3.5.9, fixed in `3.5.10-1~deb13u1`), and
+the upstream base image had still not been rebuilt (same digest). Options:
+`apt-get upgrade -y` (chosen), adding packages to the targeted list one CVE
+at a time, or waiting for upstream plus a Dependabot `docker` ecosystem.
+
+Reason (mine): new Debian fixes arrive faster than the base image is rebuilt;
+a per-package list means a red pipeline and a manual fix for every CVE.
+
+This **reverses** the 2026-12-02 choice, which rejected `apt-get upgrade` as
+unpredictable. That trade-off still holds: package versions now depend on the
+build day. The Trivy gate is what makes it acceptable: every build is
+scanned, and the image tag (git SHA) identifies the exact image that ran.
+CI builds the runtime stage with `no-cache-filters: runtime`. Otherwise the
+cached `apt-get upgrade` layer would freeze on old packages.

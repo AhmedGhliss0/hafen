@@ -86,6 +86,9 @@ jobs:
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          # Never reuse a cached runtime stage: its `apt-get upgrade` layer
+          # would otherwise freeze on old packages. The builder stays cached.
+          no-cache-filters: runtime
 
       # Scan the exact image we will push. Saved to a tar and mounted read-only,
       # so Trivy needs no access to the Docker socket.

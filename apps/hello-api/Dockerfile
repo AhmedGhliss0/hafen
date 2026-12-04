@@ -46,8 +46,11 @@ FROM ${PYTHON_IMAGE} AS runtime
 # Fixed numeric UID: Kubernetes `runAsNonRoot` can only verify numeric users.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 
+# Apply every Debian security fix published since the base image was built
+# (ADR-0007 update 2026-12-04). CI rebuilds this stage without cache, so each
+# build gets the fixes of its day; the Trivy gate then checks the result.
 RUN apt-get update \
-    && apt-get install --only-upgrade -y libzstd1 \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall -y pip
 
