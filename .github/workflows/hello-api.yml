@@ -109,3 +109,42 @@ jobs:
       - name: Push
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker push "$IMAGE:$GITHUB_SHA"
+
+  # GitOps hand-off (ADR-0016): write the new tag into hafen-gitops; Argo CD deploys it.
+  bump-gitops:
+    needs: image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # Needs nothing from THIS repo's token: it writes to another repo with the deploy key.
+    permissions: {}
+    # Queue tag bumps instead of cancelling one halfway through a push.
+    concurrency:
+      group: bump-gitops
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: AhmedGhliss0/hafen-gitops
+          ssh-key: ${{ secrets.GITOPS_DEPLOY_KEY }}   # private half of the deploy key
+          persist-credentials: true                   # the push below needs it
+
+      # yq is preinstalled on GitHub's Ubuntu runners; it edits one YAML field.
+      - name: Set image tag
+        run: |
+          yq -i '.image.tag = strenv(GITHUB_SHA)' envs/dev/hello-api/values.yaml
+          git diff
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add envs/dev/hello-api/values.yaml
+          if git diff --cached --quiet; then echo "Tag already set, nothing to do."; exit 0; fi
+          git commit -m "chore(hello-api): deploy ${GITHUB_SHA::12} to dev" \
+                     -m "Built from ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          # Another bump may have landed first: rebase on it and retry.
+          for attempt in 1 2 3; do
+            git push && exit 0
+            git pull --rebase
+          done
+          exit 1
